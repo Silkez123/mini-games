@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blockland Sandbox</title>
+<meta name="description" content="Dig, build and explore a small block world.">
+<style>
+  body { margin:0; background:#2b2d42; color:#fff; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  .wrap { width:100%; max-width:960px; padding:12px; box-sizing:border-box; }
+  a.home { display:inline-block; color:#ffd166; padding:8px 0 12px; font-weight:700; }
+  canvas { width:100%; height:auto; aspect-ratio:960/540; display:block; border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,.35); cursor:crosshair; touch-action:none; }
+  .row { display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:14px; opacity:.9; flex-wrap:wrap; gap:8px; }
+  button { background:#ffd166; border:0; border-radius:999px; padding:12px 18px; font-weight:700; cursor:pointer; color:#2b2d42; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  #touch { display:none; gap:8px; margin-top:10px; flex-wrap:wrap; } @media (pointer:coarse) { #touch { display:flex; } #keys { display:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="home" href="../">All games</a>
+  <canvas id="cv" width="960" height="540"></canvas>
+  <div id="touch"><button data-k="ArrowLeft">Left</button><button data-k="ArrowRight">Right</button><button data-k="Space">Jump</button><button id="mode">Mode: break</button></div>
+  <div class="row">
+    <span id="keys">Arrows or A and D to move. Space or W to jump. Left click breaks, right click places. 1 to 6 picks a block.</span>
+    <button id="regen">New world</button>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TS = 32, W = 160, H = 70;
+const NAMES = {1:'Grass',2:'Dirt',3:'Stone',4:'Wood',5:'Leaves',6:'Sand'};
+const COL = {1:'#8fd17a',2:'#b98158',3:'#9aa3b5',4:'#c79a5b',5:'#5fb36b',6:'#f2dc94'};
+const HI = {1:'#b6e89a',2:'#caa073',3:'#bcc4d4',4:'#dcb47c',5:'#7fcf86',6:'#fbeeb8'};
+const HOT = [2,3,4,5,6,1];
+let world, inv, sel = 0, p, keys = {}, mouse = {x:-999,y:-999}, mouseDown = null, breakCd = 0, placeMode = false;
+
+const solid = (x, y) => { if (x < 0 || x >= W || y >= H) return true; if (y < 0) return false; const t = world[y*W+x]; return t !== 0 && t !== 5; };
+const hash = (x, y) => (Math.imul(x+1,73856093) ^ Math.imul(y+1,19349663)) >>> 0;
+const rr = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x,y,w,h,r); else ctx.rect(x,y,w,h); };
+
+function regen() {
+  let r = Math.floor(Math.random()*1e9)+1; const rnd = () => ((r = (r*16807)%2147483647)/2147483647);
+  world = new Uint8Array(W*H); const base = []; let h = H*.5;
+  for (let x = 0; x < W; x++) { h += (rnd()-.5)*2.2; h = Math.min(H*.65,Math.max(H*.35,h)); base[x] = Math.round(h); }
+  for (let x = 0; x < W; x++) { const b = base[x], sand = rnd() < .12; for (let y = b; y < H; y++) world[y*W+x] = y === b ? (sand ? 6 : 1) : y < b+3 ? (sand ? 6 : 2) : 3; }
+  for (let x = 3; x < W-3; x++) if (rnd() < .06 && world[base[x]*W+x] === 1) {
+    const b = base[x], th = 3+Math.floor(rnd()*2); for (let k = 1; k <= th; k++) world[(b-k)*W+x] = 4;
+    for (let dy = th-1; dy <= th+1; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x+dx, yy = b-dy-1; if (xx >= 0 && xx < W && yy >= 0 && world[yy*W+xx] === 0) world[yy*W+xx] = 5; }
+    x += 3;
+  }
+  inv = {1:10,2:30,3:20,4:10,5:10,6:10}; p = { x:0,y:0,vx:0,vy:0,w:.7,h:1.8,face:1,onG:false }; spawn();
+}
+function spawn() { p.x = W/2+.5; let y = 0; while (y < H && !solid(Math.floor(p.x),y)) y++; p.y = y; p.vx = p.vy = 0; }
+function collides() { const x0 = Math.floor(p.x-p.w/2), x1 = Math.floor(p.x+p.w/2-1e-6), y0 = Math.floor(p.y-p.h), y1 = Math.floor(p.y-1e-6); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (solid(x,y)) return true; return false; }
+function physics(dt) {
+  let want = 0; if (keys.KeyA || keys.ArrowLeft) want--; if (keys.KeyD || keys.ArrowRight) want++; if (want) p.face = want; p.vx = want*7; p.vy = Math.min(p.vy+30*dt,25);
+  if ((keys.Space || keys.KeyW || keys.ArrowUp) && p.onG) { p.vy = -10; p.onG = false; }
+  const ox = p.x; p.x += p.vx*dt; if (collides()) p.x = ox;
+  const oy = p.y; p.y += p.vy*dt; p.onG = false;
+  if (collides()) { if (p.vy > 0) { p.y = Math.floor(p.y-1e-6); while (collides()) p.y--; p.onG = true; } else p.y = oy; p.vy = 0; }
+}
+const camX = () => p.x*TS-cv.width/2, camY = () => (p.y-p.h/2)*TS-cv.height/2;
+const tileAt = () => ({ tx: Math.floor((mouse.x+camX())/TS), ty: Math.floor((mouse.y+camY())/TS) });
+const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < H && Math.hypot(x+.5-p.x,y+.5-(p.y-p.h/2)) <= 5;
+function breakTile(x, y) { if (!ok(x,y)) return; const t = world[y*W+x]; if (t) { world[y*W+x] = 0; inv[t]++; } }
+function placeTile(x, y) { if (!ok(x,y) || world[y*W+x]) return; const t = HOT[sel]; if (inv[t] <= 0 || (x < p.x+p.w/2 && x+1 > p.x-p.w/2 && y < p.y && y+1 > p.y-p.h)) return; world[y*W+x] = t; inv[t]--; }
+const SW = 60, GAP = 8, HX = (cv.width-(HOT.length*(SW+GAP)-GAP))/2, HY = cv.height-SW-14;
+
+function draw() {
+  const cx = camX(), cy = camY(), g = ctx.createLinearGradient(0,0,0,cv.height); g.addColorStop(0,'#b9e4ff'); g.addColorStop(1,'#fff3d9'); ctx.fillStyle = g; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.fillStyle = '#ffe38a'; ctx.beginPath(); ctx.arc(cv.width*.8,cv.height*.2+Math.sin(performance.now()/1200)*6,42,0,7); ctx.fill();
+  ctx.fillStyle = '#cfeec6'; ctx.beginPath(); ctx.moveTo(0,cv.height); for (let x = 0; x <= cv.width; x += 20) ctx.lineTo(x,cv.height*.6+Math.sin((x+cx*.3)/90)*28); ctx.lineTo(cv.width,cv.height); ctx.fill();
+  const x0 = Math.max(0,Math.floor(cx/TS)), x1 = Math.min(W-1,Math.floor((cx+cv.width)/TS)), y0 = Math.max(0,Math.floor(cy/TS)), y1 = Math.min(H-1,Math.floor((cy+cv.height)/TS));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = world[y*W+x]; if (!t) continue; const sx = Math.floor(x*TS-cx), sy = Math.floor(y*TS-cy); ctx.fillStyle = COL[t]; ctx.fillRect(sx,sy,TS+1,TS+1); ctx.fillStyle = HI[t]; ctx.fillRect(sx,sy,TS+1,5); const n = hash(x,y); if (n%3 === 0) { ctx.fillStyle = 'rgba(0,0,0,.09)'; ctx.fillRect(sx+5+n%18,sy+10+n%14,4,4); } }
+  const px = (p.x-p.w/2)*TS-cx, py = (p.y-p.h)*TS-cy, pw = p.w*TS, ph = p.h*TS; ctx.fillStyle = '#ff8fab'; rr(px,py+ph*.42,pw,ph*.58,7); ctx.fill(); ctx.fillStyle = '#ffd6a5'; ctx.beginPath(); ctx.arc(px+pw/2,py+ph*.25,pw*.45,0,7); ctx.fill();
+  ctx.fillStyle = '#2b2d42'; for (const s of [-1,1]) { ctx.beginPath(); ctx.arc(px+pw/2+p.face*pw*.15+s*pw*.1,py+ph*.23,2.5,0,7); ctx.fill(); }
+  const { tx, ty } = tileAt(); if (ok(tx,ty)) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.strokeRect(tx*TS-cx+1,ty*TS-cy+1,TS-2,TS-2); }
+  HOT.forEach((t, i) => { const x = HX+i*(SW+GAP); ctx.fillStyle = i === sel ? 'rgba(255,209,102,.95)' : 'rgba(30,32,55,.6)'; rr(x,HY,SW,SW,10); ctx.fill(); ctx.fillStyle = COL[t]; rr(x+14,HY+12,SW-28,SW-34,6); ctx.fill(); ctx.fillStyle = i === sel ? '#2b2d42' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText(i+1,x+6,HY+15); ctx.textAlign = 'right'; ctx.fillText(inv[t],x+SW-6,HY+SW-6); });
+  ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(30,32,55,.7)'; rr(14,14,190,30,10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui'; ctx.fillText('Holding: '+NAMES[HOT[sel]],26,34);
+}
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey) return; keys[e.code] = true; if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); if (/^Digit[1-6]$/.test(e.code)) sel = +e.code.slice(-1)-1; });
+addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { keys = {}; mouseDown = null; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+const at = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX-r.left)*cv.width/r.width; mouse.y = (e.clientY-r.top)*cv.height/r.height; };
+cv.addEventListener('pointermove', at);
+cv.addEventListener('pointerdown', e => { at(e); if (mouse.y > HY && mouse.y < HY+SW) { const i = Math.floor((mouse.x-HX)/(SW+GAP)); if (i >= 0 && i < HOT.length) { sel = i; return; } } mouseDown = e.pointerType === 'mouse' ? e.button : placeMode ? 2 : 0; breakCd = 0; });
+for (const t of ['pointerup','pointercancel']) addEventListener(t, () => { mouseDown = null; });
+document.querySelectorAll('[data-k]').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); keys[b.dataset.k] = true; }); for (const t of ['pointerup','pointercancel','pointerleave']) b.addEventListener(t, () => { keys[b.dataset.k] = false; }); });
+document.getElementById('mode').onclick = e => { placeMode = !placeMode; e.target.textContent = 'Mode: '+(placeMode ? 'place' : 'break'); };
+document.getElementById('regen').onclick = e => { regen(); e.target.blur(); };
+let last = performance.now();
+function frame(now) { const dt = Math.min(.033,(now-last)/1000); last = now; physics(dt); if (mouseDown !== null && (breakCd -= dt) <= 0) { breakCd = .18; const { tx, ty } = tileAt(); if (mouseDown === 0) breakTile(tx,ty); else if (mouseDown === 2) placeTile(tx,ty); } draw(); requestAnimationFrame(frame); }
+regen(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

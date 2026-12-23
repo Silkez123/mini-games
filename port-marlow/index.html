@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Port Marlow</title>
+<meta name="description" content="Drive, race and deliver in an open harbor city, free in your browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Condensed:ital,wght@1,800&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#0b3440;--foam:#fbf6e9;--flag:#ff5a36;--sun:#ffd166;--tide:#4fd6c4}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--foam);font:500 16px/1.45 Barlow,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2{font-family:"Barlow Condensed",Impact,sans-serif;font-style:italic;font-weight:800;line-height:.9;margin:0}
+button{font:600 17px/1.2 Barlow,system-ui,sans-serif;color:var(--ink);background:var(--foam);border:0;border-radius:6px;min-height:48px;padding:12px 22px;cursor:pointer}
+button:hover{background:var(--sun)}button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+button.main{background:var(--flag);color:#2a0a02}button.main:hover{background:#ff7a5b}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<style>
+#load{position:fixed;left:max(6vw,20px);bottom:12vh}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(6vw,20px) max(7vh,24px);background:linear-gradient(90deg,rgba(11,52,64,.82),rgba(11,52,64,.25) 55%,transparent)}
+#menu h1{font-size:clamp(68px,15vw,190px);text-shadow:0 5px 0 rgba(11,52,64,.55)}
+#menu p{max-width:44ch;margin:18px 0 22px;font-size:18px}#menu div{display:flex;flex-wrap:wrap;gap:12px}
+</style>
+<p id="load">Building the city</p>
+<section id="menu" hidden>
+  <h1>Port<br>Marlow</h1>
+  <p>You are the new courier in a harbor town that a freight company is trying to buy. Take jobs, take cars, take the long way home.</p>
+  <div><button id="go" class="main">Start</button><button id="fresh" hidden>New game</button><a href="../" style="color:var(--sun);align-self:center;padding:12px">All games</a></div>
+</section>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(5,30,38,.85)}
+#tl{position:absolute;left:16px;top:14px;max-width:min(430px,58vw)}#obj{font-size:18px;font-weight:600;line-height:1.3;white-space:pre-wrap}
+#tr{position:absolute;right:16px;top:12px;text-align:right}#cash{font:italic 800 38px/1 "Barlow Condensed",Impact,sans-serif;font-variant-numeric:tabular-nums}#clock{font-size:15px}
+#heat{display:flex;gap:5px;justify-content:flex-end;margin-top:7px}#heat i{width:19px;height:21px;background:rgba(11,52,64,.5);clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}#heat i.on{background:var(--flag)}#heat.lost i.on{animation:bl .5s steps(2) infinite}@keyframes bl{50%{background:var(--sun)}}
+#mini{position:absolute;left:16px;bottom:16px;width:190px;height:190px;border-radius:10px;border:3px solid var(--foam);box-shadow:0 3px 14px rgba(5,30,38,.5)}
+#dash{position:absolute;right:18px;bottom:18px;width:150px;text-align:right}#mph{font:italic 800 66px/.85 "Barlow Condensed",Impact,sans-serif;font-variant-numeric:tabular-nums}
+.bar{height:7px;background:rgba(11,52,64,.6);border-radius:4px;overflow:hidden;margin-top:7px}.bar b{display:block;height:100%;background:var(--foam)}#hpf.low{background:var(--flag)}#nitf{background:var(--tide)}
+#sub{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);width:min(560px,calc(100vw - 440px));text-align:center;font-size:19px;line-height:1.35}#who{color:var(--sun);font-weight:700;margin-right:.45em}
+#hint{position:absolute;left:0;right:0;bottom:24%;text-align:center;font-weight:600;font-size:18px}
+#toast{position:absolute;left:0;right:0;top:13%;text-align:center;opacity:0}#toast.show{animation:tt 2.8s}#ta{font:italic 800 clamp(34px,5.4vw,60px)/1 "Barlow Condensed",Impact,sans-serif}#tb{font-size:19px;font-weight:600;color:var(--sun)}@keyframes tt{0%{opacity:0;transform:translateY(10px)}8%,82%{opacity:1;transform:none}100%{opacity:0}}
+#area{position:absolute;left:16px;bottom:216px;font:italic 800 32px/1 "Barlow Condensed",Impact,sans-serif;opacity:0}#area.show{animation:tt 3.4s}
+#bust{position:absolute;left:50%;top:32%;width:200px;margin-left:-100px;text-align:center;font-weight:700}#bustf{background:var(--flag)!important}
+@media (prefers-reduced-motion:reduce){#toast.show,#area.show{opacity:1}}
+@media (max-width:760px){#mini{width:118px;height:118px;left:12px;bottom:auto;top:92px}#area{bottom:auto;top:220px;font-size:24px}#sub{width:calc(100vw - 32px);bottom:200px;font-size:17px}#hint{bottom:38%}#obj{font-size:16px}#cash{font-size:30px}#mph{font-size:46px}#dash{bottom:auto;top:92px;width:104px}}
+</style>
+<div id="hud" hidden>
+  <div id="tl"><div id="obj"></div></div>
+  <div id="tr"><div id="cash"></div><div id="clock"></div><div id="heat" aria-label="Police attention"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div id="bust" hidden>Drive! They have you boxed in<div class="bar"><b id="bustf"></b></div></div>
+  <div id="toast" role="status"><div id="ta"></div><div id="tb"></div></div>
+  <div id="area"></div><canvas id="mini" width="300" height="300"></canvas>
+  <div id="hint"></div><div id="sub" hidden><span id="who"></span><span id="line"></span></div>
+  <div id="dash" hidden><div id="mph"></div>mph<div class="bar"><b id="hpf"></b></div><div class="bar" id="nit"><b id="nitf"></b></div></div>
+</div>
+
+<style>
+#touch{position:fixed;inset:0;pointer-events:none}#touch>*{pointer-events:auto;touch-action:none}
+#stick{position:absolute;left:22px;bottom:26px;width:138px;height:138px;border-radius:50%;background:rgba(251,246,233,.2);border:2px solid rgba(251,246,233,.6)}#knob{position:absolute;left:39px;top:39px;width:56px;height:56px;border-radius:50%;background:var(--foam);opacity:.85}
+#pads{position:absolute;right:16px;bottom:24px;display:grid;grid-template-columns:repeat(3,66px);gap:9px;pointer-events:none}#pads button{pointer-events:auto;min-height:60px;padding:4px;font-size:14px;background:rgba(251,246,233,.82);touch-action:none}
+.tch #mini{width:112px;height:112px;left:12px;bottom:auto;top:84px}.tch #area{bottom:auto;top:204px;font-size:24px}.tch #dash{bottom:auto;top:92px;width:104px}.tch #mph{font-size:46px}.tch #hint{bottom:40%}
+@media (max-width:760px){.tch #sub{bottom:250px}}@media (min-width:761px){.tch #sub{bottom:18px}}
+</style>
+<div id="touch" hidden>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="pads"><button data-a="KeyM">Map</button><button data-a="KeyT">Taxi</button><button data-a="KeyP">Pause</button><button data-a="KeyR">Radio</button><button data-k="horn">Horn</button><button data-k="run">Boost</button><span></span><button data-k="jump">Brake / jump</button><button data-a="KeyE">Enter / exit</button></div>
+</div>
+
+<style>
+.pane{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(7,38,48,.62);overflow:auto}.pane>div{width:min(620px,100%);background:var(--ink);padding:26px clamp(18px,4vw,34px);border-radius:12px}
+.pane h2{font-size:clamp(38px,7vw,58px);margin-bottom:10px}.pane p{margin:0 0 18px}.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 18px;margin:0}dt{font-weight:700;color:var(--sun)}dd{margin:0}
+#items{display:grid;gap:8px}#items button{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;padding:9px 16px}#items span{font-weight:500;font-size:15px;grid-row:2}#items em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:20px}#items i{font-style:normal;font-weight:500;font-size:14px}#items button:disabled{opacity:.45;cursor:default;background:var(--foam)}
+#map>div{width:min(760px,100%)}#mapc{display:block;width:min(100%,64vh);margin:0 auto 12px;aspect-ratio:1;border-radius:8px;cursor:crosshair}#map h2{font-size:38px}
+#fade{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:var(--ink);opacity:0;pointer-events:none;transition:opacity .45s;padding:16px}#fade.on{opacity:1}#fa{font:italic 800 clamp(56px,11vw,130px)/.9 "Barlow Condensed",Impact,sans-serif;color:var(--flag)}#fb{font-size:19px;margin-top:12px}
+</style>
+<section class="pane" id="help" hidden><div><h2>Paused</h2>
+  <dl><dt>W A S D</dt><dd>Walk or drive</dd><dt>Mouse</dt><dd>Look around (click the game first)</dd><dt>E</dt><dd>Get in or out of a car</dd><dt>Space</dt><dd>Jump, or handbrake to drift</dd><dt>Shift</dt><dd>Run, or boost once you own it</dd><dt>M</dt><dd>Map. Click it to set a route</dd><dt>T</dt><dd>Start or stop fares in a taxi</dd><dt>R, H, N</dt><dd>Radio, horn, sound on or off</dd><dt>C</dt><dd>Camera distance</dd></dl>
+  <p style="margin:16px 0 0">Orange markers start story jobs. The teal marker is the garage. Progress saves in this browser after each job, parcel and upgrade.</p><div class="acts"><button id="resume" class="main">Back to the city</button><button id="gq">Graphics: high</button></div></div></section>
+<section class="pane" id="map" hidden><div><h2>Port Marlow</h2><canvas id="mapc" width="1000" height="1000"></canvas><p id="stats"></p><button id="mapx" class="main">Close map</button></div></section>
+<section class="pane" id="shop" hidden><div><h2>Dez's garage</h2><p>You have <b id="cash2"></b>. Upgrades follow you into any vehicle.</p><div id="items"></div><div class="acts"><button id="leave" class="main">Drive out</button></div></div></section>
+<section class="pane" id="fail" hidden><div><h2>Job failed</h2><p id="fw"></p><div class="acts"><button id="again" class="main">Try again</button><button id="quit">Leave it for now</button></div></div></section>
+<section class="pane" id="end" hidden><div><h2>The ferry sails</h2><p>Kestrel Freight lost the lease, the docks and most of its trucks. Port Marlow gets to stay itself. The city is still open: there are parcels to find, ramps to jump and passengers who are running late.</p><button id="roam" class="main">Keep driving</button></div></section>
+<div id="fade" role="status"><div id="fa"></div><div id="fb"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/gfx.js"></script><script src="js/world.js"></script><script src="js/carmodel.js"></script><script src="js/cars.js"></script><script src="js/people.js"></script><script src="js/audio.js"></script><script src="js/missions.js"></script><script src="js/game.js"></script>
+</body>
+</html>
